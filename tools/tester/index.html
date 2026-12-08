@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bancada Visual | Controle RC Arduino</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Pular para a bancada da shield</a>
+
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-tag">Controle RC Arduino</span>
+      <h1>Bancada de Teste dos Botões</h1>
+    </div>
+
+    <nav class="topbar-actions" aria-label="Controles da bancada">
+      <div id="bridge-port-wrap" class="port-picker" hidden>
+        <label class="sr-only" for="port-select">Porta USB do Arduino</label>
+        <select id="port-select" aria-label="Porta USB do Arduino">
+          <option value="">Nenhuma porta USB detectada</option>
+        </select>
+        <button type="button" id="btn-refresh-ports" class="btn btn-secondary btn-small" aria-label="Atualizar lista de portas USB">
+          Atualizar
+        </button>
+      </div>
+      <button type="button" id="btn-connect" class="btn btn-primary">
+        Conectar Arduino (USB)
+      </button>
+      <button type="button" id="btn-flash" class="btn btn-secondary">
+        Gravar Firmware
+      </button>
+      <button type="button" id="btn-sim" class="btn btn-secondary" aria-pressed="false">
+        Modo Simulação
+      </button>
+      <button type="button" id="btn-pinout" class="btn btn-secondary">
+        Pinagem
+      </button>
+      <button type="button" id="btn-theme" class="btn btn-secondary" aria-pressed="false">
+        Tema Escuro
+      </button>
+    </nav>
+  </header>
+
+  <main id="main-content" class="workbench">
+    <section id="state-banner" class="state-banner state-empty" role="status" aria-live="polite">
+      <div class="state-banner-body">
+        <strong id="state-title">Desconectado</strong>
+        <p id="state-desc">
+          Conecte o Arduino Uno TX (Joystick Shield) ou RX pela porta USB e clique em Conectar Arduino (USB) a 115200 baud, ou ative o Modo Simulação para validar a interface sem a placa.
+        </p>
+      </div>
+      <div class="state-meta" aria-label="Telemetria de enlace">
+        <span class="meta-item">Placa <strong id="meta-board">--</strong></span>
+        <span class="meta-item">Rádio <strong id="meta-radio">--</strong></span>
+        <span class="meta-item">Taxa <strong id="meta-rate">--</strong></span>
+        <span class="meta-item">Pacote <strong id="meta-seq">--</strong></span>
+      </div>
+    </section>
+
+    <div class="workbench-grid">
+      <section class="panel shield-stage" aria-labelledby="heading-shield">
+        <div class="panel-header">
+          <div>
+            <h2 id="heading-shield">Joystick Shield (Placa Física)</h2>
+            <p class="panel-subtitle" id="shield-hint">
+              Pressione os botões físicos na shield para confirmar a leitura em tempo real.
+            </p>
+          </div>
+          <span id="mode-indicator" class="status-tag tag-idle">Aguardando porta</span>
+        </div>
+
+        <div class="pcb-board" aria-label="Representação da Joystick Shield Arduino Uno">
+          <span class="pcb-hole hole-tl" aria-hidden="true"></span>
+          <span class="pcb-hole hole-tr" aria-hidden="true"></span>
+          <span class="pcb-hole hole-bl" aria-hidden="true"></span>
+          <span class="pcb-hole hole-br" aria-hidden="true"></span>
+
+          <div class="pcb-silkscreen-top">
+            <span>JOYSTICK SHIELD v1.A</span>
+            <span>nRF24 CE:D9 CSN:D10 · SPI D11-D13</span>
+          </div>
+
+          <div class="pcb-layout">
+            <div class="pcb-zone-joystick">
+              <div class="silk-label">STICK ANALÓGICO (A0 / A1)</div>
+              <div
+                id="joy-pad"
+                class="joy-pad"
+                role="application"
+                aria-label="Área de leitura do joystick analógico X e Y"
+              >
+                <span class="joy-ring-outer" aria-hidden="true"></span>
+                <span class="joy-axis-x" aria-hidden="true"></span>
+                <span class="joy-axis-y" aria-hidden="true"></span>
+                <span class="joy-deadzone" aria-hidden="true"></span>
+                <span id="joy-puck" class="joy-puck" aria-hidden="true"></span>
+                <span class="joy-dir joy-dir-top" aria-hidden="true">Y+</span>
+                <span class="joy-dir joy-dir-bottom" aria-hidden="true">Y-</span>
+                <span class="joy-dir joy-dir-left" aria-hidden="true">X-</span>
+                <span class="joy-dir joy-dir-right" aria-hidden="true">X+</span>
+              </div>
+
+              <div class="joy-coords" aria-label="Valores do joystick analógico">
+                <span>X (A0): <strong id="val-joy-x">--</strong></span>
+                <span>Y (A1): <strong id="val-joy-y">--</strong></span>
+              </div>
+
+              <button
+                type="button"
+                class="pcb-btn pcb-btn-wide"
+                data-btn="K"
+                data-bit="64"
+                aria-pressed="false"
+                aria-label="Botão K, clique do joystick, pino D8"
+              >
+                <span class="pcb-btn-key">K</span>
+                <span class="pcb-btn-meta">D8 · Clique Stick</span>
+                <span class="pcb-btn-state">Solto</span>
+              </button>
+            </div>
+
+            <div class="pcb-zone-center">
+              <div class="silk-label">AUXILIARES</div>
+              <div class="utility-row">
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-util"
+                  data-btn="F"
+                  data-bit="32"
+                  aria-pressed="false"
+                  aria-label="Botão F, auxiliar Select, pino D7"
+                >
+                  <span class="pcb-btn-key">F</span>
+                  <span class="pcb-btn-meta">D7</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-util"
+                  data-btn="E"
+                  data-bit="16"
+                  aria-pressed="false"
+                  aria-label="Botão E, auxiliar Start, pino D6"
+                >
+                  <span class="pcb-btn-key">E</span>
+                  <span class="pcb-btn-meta">D6</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+              </div>
+              <div class="pcb-pin-strip" aria-hidden="true">
+                <span>D2..D8: INPUT_PULLUP</span>
+                <span>ATIVO = LOW</span>
+              </div>
+            </div>
+
+            <div class="pcb-zone-diamond">
+              <div class="silk-label">AÇÃO (D2 A D5)</div>
+              <div class="diamond-grid">
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-round diamond-top"
+                  data-btn="A"
+                  data-bit="1"
+                  aria-pressed="false"
+                  aria-label="Botão A, tração frente, pino D2"
+                >
+                  <span class="pcb-btn-key">A</span>
+                  <span class="pcb-btn-meta">D2 · Frente</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-round diamond-left"
+                  data-btn="D"
+                  data-bit="8"
+                  aria-pressed="false"
+                  aria-label="Botão D, esquerda, pino D5"
+                >
+                  <span class="pcb-btn-key">D</span>
+                  <span class="pcb-btn-meta">D5 · Esq</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-round diamond-right"
+                  data-btn="B"
+                  data-bit="2"
+                  aria-pressed="false"
+                  aria-label="Botão B, direita, pino D3"
+                >
+                  <span class="pcb-btn-key">B</span>
+                  <span class="pcb-btn-meta">D3 · Dir</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="pcb-btn pcb-btn-round diamond-bottom"
+                  data-btn="C"
+                  data-bit="4"
+                  aria-pressed="false"
+                  aria-label="Botão C, tração ré, pino D4"
+                >
+                  <span class="pcb-btn-key">C</span>
+                  <span class="pcb-btn-meta">D4 · Ré</span>
+                  <span class="pcb-btn-state">Solto</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="reading-strip" aria-label="Resumo do pacote atual">
+          <div>
+            <span class="reading-label">Máscara (hex)</span>
+            <strong id="val-mask" class="mono">0x00</strong>
+          </div>
+          <div>
+            <span class="reading-label">Botões ativos</span>
+            <strong id="val-active-list">Nenhum</strong>
+          </div>
+          <div>
+            <span class="reading-label">Origem</span>
+            <strong id="val-source">Sem sinal</strong>
+          </div>
+        </div>
+      </section>
+
+      <div class="workbench-rail">
+        <section class="panel panel-checklist" aria-labelledby="heading-checklist">
+          <div class="panel-header">
+            <div>
+              <h2 id="heading-checklist">Verificação de Entradas</h2>
+              <p class="panel-subtitle" id="check-summary">0 de 11 entradas testadas</p>
+            </div>
+            <button type="button" id="btn-reset-check" class="btn btn-small btn-secondary">
+              Reiniciar teste
+            </button>
+          </div>
+
+          <div
+            class="progress-track"
+            role="progressbar"
+            id="check-progress"
+            aria-label="Progresso da verificação de entradas"
+            aria-valuemin="0"
+            aria-valuemax="11"
+            aria-valuenow="0"
+          >
+            <div id="check-progress-fill" class="progress-fill"></div>
+          </div>
+
+          <ul id="checklist-items" class="checklist-grid">
+            <li class="check-item" data-check="A"><span>Botão A (D2)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="B"><span>Botão B (D3)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="C"><span>Botão C (D4)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="D"><span>Botão D (D5)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="E"><span>Botão E (D6)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="F"><span>Botão F (D7)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="K"><span>Clique K (D8)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="X_LEFT"><span>Stick X Esq (&lt;200)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="X_RIGHT"><span>Stick X Dir (&gt;820)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="Y_UP"><span>Stick Y Cima (&gt;820)</span><strong class="check-state">Aguardando</strong></li>
+            <li class="check-item" data-check="Y_DOWN"><span>Stick Y Baixo (&lt;200)</span><strong class="check-state">Aguardando</strong></li>
+          </ul>
+        </section>
+
+        <section class="panel panel-actuators" aria-labelledby="heading-actuators">
+          <div class="panel-header">
+            <div>
+              <h2 id="heading-actuators">Atuadores no RX</h2>
+              <p class="panel-subtitle" id="actuator-source-label">Prévia baseada na lógica do RX</p>
+            </div>
+          </div>
+
+          <div class="actuator-block">
+            <div class="actuator-row">
+              <span class="actuator-name">Tração Ponte H (L298N)</span>
+              <strong id="motor-state-label" class="motor-badge">PARADO</strong>
+            </div>
+            <div class="pin-matrix" aria-label="Níveis lógicos dos pinos da ponte H">
+              <div class="pin-cell" data-l298="ENA"><span>ENA D7</span><strong>LOW</strong></div>
+              <div class="pin-cell" data-l298="IN1"><span>IN1 D6</span><strong>LOW</strong></div>
+              <div class="pin-cell" data-l298="IN2"><span>IN2 D5</span><strong>LOW</strong></div>
+              <div class="pin-cell" data-l298="IN3"><span>IN3 D4</span><strong>LOW</strong></div>
+              <div class="pin-cell" data-l298="IN4"><span>IN4 D3</span><strong>LOW</strong></div>
+              <div class="pin-cell" data-l298="ENB"><span>ENB D2</span><strong>LOW</strong></div>
+            </div>
+          </div>
+
+          <div class="actuator-block">
+            <div class="actuator-row">
+              <span class="actuator-name">Direção Servo SG90 (D10)</span>
+              <strong id="servo-angle-label" class="mono">90°</strong>
+            </div>
+
+            <div class="servo-gauge-wrap">
+              <svg
+                class="servo-gauge"
+                viewBox="0 0 200 112"
+                width="200"
+                height="112"
+                role="img"
+                aria-label="Indicador de ângulo do servo SG90 de 0 a 180 graus"
+              >
+                <path class="gauge-track" d="M 20 96 A 80 80 0 0 1 180 96" fill="none" stroke-width="10" stroke-linecap="round"></path>
+                <line x1="100" y1="16" x2="100" y2="28" class="gauge-tick"></line>
+                <line x1="43" y1="39" x2="52" y2="48" class="gauge-tick-minor"></line>
+                <line x1="157" y1="39" x2="148" y2="48" class="gauge-tick-minor"></line>
+                <g id="servo-needle" class="servo-needle-group" style="transform: rotate(0deg)">
+                  <line x1="100" y1="96" x2="100" y2="24" class="gauge-needle" stroke-width="4" stroke-linecap="round"></line>
+                </g>
+                <circle cx="100" cy="96" r="7" class="gauge-hub"></circle>
+                <text x="16" y="109" class="gauge-label">0°</text>
+                <text x="100" y="12" text-anchor="middle" class="gauge-label">90°</text>
+                <text x="184" y="109" text-anchor="end" class="gauge-label">180°</text>
+              </svg>
+
+              <label class="checkbox-control" for="chk-invert-servo">
+                <input type="checkbox" id="chk-invert-servo">
+                <span>Inverter servo na prévia (SERVO_INVERTED)</span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel panel-serial" aria-labelledby="heading-serial">
+      <div class="panel-header serial-header">
+        <div>
+          <h2 id="heading-serial">Monitor Serial (115200 baud)</h2>
+          <p class="panel-subtitle">Linhas recebidas diretamente da porta USB da placa conectada.</p>
+        </div>
+        <div class="serial-controls">
+          <div class="segmented" role="tablist" aria-label="Filtro do monitor serial" data-active-index="0">
+            <span class="segmented-thumb" id="log-filter-thumb" aria-hidden="true"></span>
+            <button type="button" role="tab" class="segmented-btn" data-filter="events" aria-selected="true">
+              Eventos
+            </button>
+            <button type="button" role="tab" class="segmented-btn" data-filter="all" aria-selected="false">
+              Tudo
+            </button>
+            <button type="button" role="tab" class="segmented-btn" data-filter="telem" aria-selected="false">
+              TELEM
+            </button>
+          </div>
+          <button type="button" id="btn-pause-log" class="btn btn-small btn-secondary" aria-pressed="false">
+            Pausar log
+          </button>
+          <button type="button" id="btn-clear-log" class="btn btn-small btn-secondary">
+            Limpar
+          </button>
+        </div>
+      </div>
+
+      <pre id="serial-output" class="serial-output" role="log" aria-live="off">Nenhuma linha recebida ainda. Conecte a placa USB ou ative o Modo Simulação.</pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Protocolo: 115200 baud · Canal RF 76 · Pipe RF240 · Em Simulação: teclas W/A/S/D/E/F/K ou clique na placa.</p>
+    <button type="button" id="btn-footer-pinout" class="btn btn-small btn-secondary">
+      Ver tabela de pinagem
+    </button>
+  </footer>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <dialog id="pinout-dialog" class="modal" aria-labelledby="dialog-title">
+    <div class="modal-header">
+      <h2 id="dialog-title">Pinagem do Sistema (Arduino Uno)</h2>
+      <button type="button" id="btn-close-pinout" class="btn btn-small btn-secondary" aria-label="Fechar tabela de pinagem">
+        Fechar
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="pinout-tables">
+        <section>
+          <h3>Transmissor (TX: Joystick Shield)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sinal</th>
+                  <th>Pino Uno</th>
+                  <th>Função</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Botão A</td><td class="mono">D2</td><td>Cima / Tração frente</td></tr>
+                <tr><td>Botão B</td><td class="mono">D3</td><td>Direita</td></tr>
+                <tr><td>Botão C</td><td class="mono">D4</td><td>Baixo / Tração ré</td></tr>
+                <tr><td>Botão D</td><td class="mono">D5</td><td>Esquerda</td></tr>
+                <tr><td>Botão E</td><td class="mono">D6</td><td>Auxiliar Start (direita)</td></tr>
+                <tr><td>Botão F</td><td class="mono">D7</td><td>Auxiliar Select (esquerda)</td></tr>
+                <tr><td>Botão K</td><td class="mono">D8</td><td>Clique do Joystick</td></tr>
+                <tr><td>Joy X / Y</td><td class="mono">A0 / A1</td><td>Esterço (X) e eixo Y</td></tr>
+                <tr><td>nRF24 CE / CSN</td><td class="mono">D9 / D10</td><td>Soquete RF (SPI D11-D13)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h3>Receptor (RX: L298N + SG90)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sinal</th>
+                  <th>Pino Uno</th>
+                  <th>Função</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>L298N ENB / IN4</td><td class="mono">D2 / D3</td><td>Motor B</td></tr>
+                <tr><td>L298N IN3 / IN2</td><td class="mono">D4 / D5</td><td>Motores B e A</td></tr>
+                <tr><td>L298N IN1 / ENA</td><td class="mono">D6 / D7</td><td>Motor A</td></tr>
+                <tr><td>nRF24 CSN / CE</td><td class="mono">D8 / D9</td><td>Rádio RF (SPI D11-D13)</td></tr>
+                <tr><td>Servo SG90</td><td class="mono">D10</td><td>Direção (0° a 180°)</td></tr>
+                <tr><td>Alimentação RF</td><td class="mono">3,3 V</td><td>Nunca ligar em 5 V</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="flash-dialog" class="modal" aria-labelledby="flash-dialog-title">
+    <div class="modal-header">
+      <h2 id="flash-dialog-title">Gravar Firmware no Arduino Uno</h2>
+      <button type="button" id="btn-close-flash" class="btn btn-small btn-secondary" aria-label="Fechar janela de gravação">
+        Fechar
+      </button>
+    </div>
+
+    <div class="modal-body flash-body">
+      <div class="flash-port-row">
+        <div class="field-inline flash-port-field">
+          <label for="flash-port-select">Porta USB</label>
+          <select id="flash-port-select">
+            <option value="">Nenhuma porta USB detectada</option>
+          </select>
+        </div>
+        <button type="button" id="btn-flash-refresh" class="btn btn-small btn-secondary">
+          Atualizar portas
+        </button>
+      </div>
+
+      <div class="flash-targets">
+        <button type="button" id="btn-flash-tx" class="btn flash-target-btn">
+          <strong>Gravar no Controle (TX)</strong>
+          <span class="mono">env:tx · Joystick Shield + nRF24 (CE D9 / CSN D10)</span>
+        </button>
+        <button type="button" id="btn-flash-rx" class="btn flash-target-btn">
+          <strong>Gravar no Receptor (RX)</strong>
+          <span class="mono">env:rx · nRF24 (CE D9 / CSN D8) + L298N + SG90</span>
+        </button>
+      </div>
+
+      <label class="checkbox-control" for="chk-auto-reconnect">
+        <input type="checkbox" id="chk-auto-reconnect" checked>
+        <span>Conectar automaticamente na bancada após gravar com sucesso</span>
+      </label>
+
+      <div id="flash-status" class="flash-status state-empty" role="status" aria-live="polite">
+        <strong id="flash-status-title">Pronto para gravar</strong>
+        <p id="flash-status-desc">
+          Selecione a porta USB do Arduino Uno e escolha se deseja enviar o código do Controle (TX) ou do Receptor (RX). Se a porta estiver aberta na bancada, ela será liberada automaticamente antes da gravação.
+        </p>
+      </div>
+
+      <div class="flash-log-wrap">
+        <span class="reading-label">Saída do PlatformIO (compilação e upload)</span>
+        <pre id="flash-output" class="serial-output" role="log" aria-live="off">Nenhuma gravação iniciada nesta sessão.</pre>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

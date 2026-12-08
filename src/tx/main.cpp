@@ -10,28 +10,25 @@
 #define RF24_CSN_PIN 10
 #endif
 
-// Pinos da Joystick Shield (Arduino Uno)
-const uint8_t PIN_BTN_A = 2; // Cima / Azul
-const uint8_t PIN_BTN_B = 3; // Direita / Vermelho
-const uint8_t PIN_BTN_C = 4; // Baixo / Amarelo
-const uint8_t PIN_BTN_D = 5; // Esquerda / Verde
-const uint8_t PIN_BTN_E = 6; // Botao E
-const uint8_t PIN_BTN_F = 7; // Botao F
-const uint8_t PIN_BTN_K = 8; // Clique do Joystick
+const uint8_t PIN_BTN_A = 2;
+const uint8_t PIN_BTN_B = 3;
+const uint8_t PIN_BTN_C = 4;
+const uint8_t PIN_BTN_D = 5;
+const uint8_t PIN_BTN_E = 6;
+const uint8_t PIN_BTN_F = 7;
+const uint8_t PIN_BTN_K = 8;
 const uint8_t PIN_JOY_X = A0;
 const uint8_t PIN_JOY_Y = A1;
 
 RF24 radio(RF24_CE_PIN, RF24_CSN_PIN);
 
-const uint8_t RF_CHANNEL = 76;
-const uint8_t ADDRESS[6] = "RF240";
-
+bool radioReady = false;
 uint32_t sequenceNumber = 0;
 uint8_t lastButtonState = 0;
 uint32_t lastSendTime = 0;
 uint16_t lastSentJoyX = 512;
+uint16_t lastSentJoyY = 512;
 
-// Filtro de Debounce para os botoes
 uint8_t debouncedButtons = 0;
 uint8_t lastRawButtons = 0;
 uint32_t lastDebounceTime = 0;
@@ -66,15 +63,39 @@ void printButtonEvents(uint8_t current, uint8_t previous) {
     uint8_t released = (~current) & previous;
 
     if (pressed & BTN_A) Serial.println(F("[TX] Botao A (D2) -> TRACAO FRENTE"));
+    if (pressed & BTN_B) Serial.println(F("[TX] Botao B (D3) -> DIREITA"));
     if (pressed & BTN_C) Serial.println(F("[TX] Botao C (D4) -> TRACAO RE"));
-    if (pressed & BTN_B) Serial.println(F("[TX] Botao B (D3) PRESSIONADO"));
-    if (pressed & BTN_D) Serial.println(F("[TX] Botao D (D5) PRESSIONADO"));
-    if (pressed & BTN_K) Serial.println(F("[TX] Clique Joystick (D8) PRESSIONADO"));
+    if (pressed & BTN_D) Serial.println(F("[TX] Botao D (D5) -> ESQUERDA"));
+    if (pressed & BTN_E) Serial.println(F("[TX] Botao E (D6) PRESSIONADO"));
+    if (pressed & BTN_F) Serial.println(F("[TX] Botao F (D7) PRESSIONADO"));
+    if (pressed & BTN_K) Serial.println(F("[TX] Clique Joystick K (D8) PRESSIONADO"));
 
-    if (released & BTN_A) Serial.println(F("[TX] Botao A (D2) -> PARAR"));
-    if (released & BTN_C) Serial.println(F("[TX] Botao C (D4) -> PARAR"));
+    if (released & BTN_A) Serial.println(F("[TX] Botao A (D2) LIBERADO"));
     if (released & BTN_B) Serial.println(F("[TX] Botao B (D3) LIBERADO"));
+    if (released & BTN_C) Serial.println(F("[TX] Botao C (D4) LIBERADO"));
     if (released & BTN_D) Serial.println(F("[TX] Botao D (D5) LIBERADO"));
+    if (released & BTN_E) Serial.println(F("[TX] Botao E (D6) LIBERADO"));
+    if (released & BTN_F) Serial.println(F("[TX] Botao F (D7) LIBERADO"));
+    if (released & BTN_K) Serial.println(F("[TX] Clique Joystick K (D8) LIBERADO"));
+}
+
+// Formato lido pelo testador visual: TELEM,TX,<seq>,<mask_hex>,<joyX>,<joyY>,<radio_ready>,<ack_ok>
+void emitTelemetry(const ControlPacket& packet, bool ackOk) {
+    Serial.print(F("TELEM,TX,"));
+    Serial.print(packet.sequence);
+    Serial.print(',');
+    if (packet.buttons < 0x10) {
+        Serial.print('0');
+    }
+    Serial.print(packet.buttons, HEX);
+    Serial.print(',');
+    Serial.print(packet.joyX);
+    Serial.print(',');
+    Serial.print(packet.joyY);
+    Serial.print(',');
+    Serial.print(radioReady ? 1 : 0);
+    Serial.print(',');
+    Serial.println(ackOk ? 1 : 0);
 }
 
 void setup() {
@@ -90,31 +111,30 @@ void setup() {
     pinMode(PIN_BTN_F, INPUT_PULLUP);
     pinMode(PIN_BTN_K, INPUT_PULLUP);
 
-    Serial.println(F("========================================"));
-    Serial.println(F(" TX: CONTROLE RC (JOYSTICK X + BOTOES)  "));
-    Serial.println(F("========================================"));
+    Serial.println(F("[TX] Controle RC (Joystick Shield + nRF24L01+)"));
 
-    if (!radio.begin()) {
-        Serial.println(F("[TX] ERRO: radio.begin() falhou!"));
-        while (true) { delay(1000); }
+    // Se o modulo RF estiver desconectado, mantem a leitura dos botoes via Serial para diagnostico.
+    radioReady = radio.begin();
+    if (!radioReady) {
+        Serial.println(F("[TX] AVISO: radio.begin() falhou. Operando em modo diagnostico Serial (sem RF)."));
+    } else {
+        radio.setChannel(RF_DEFAULT_CHANNEL);
+        radio.setDataRate(RF24_250KBPS);
+        radio.setCRCLength(RF24_CRC_16);
+        radio.setAutoAck(true);
+        radio.setRetries(15, 15);
+        radio.setPALevel(RF24_PA_LOW);
+        radio.setPayloadSize(sizeof(ControlPacket));
+        radio.openWritingPipe(RF_PIPE_ADDRESS);
+        radio.stopListening();
+        Serial.println(F("[TX] Radio pronto. Canal 76, 250 kbps, PA_LOW."));
     }
-
-    radio.setChannel(RF_CHANNEL);
-    radio.setDataRate(RF24_250KBPS);
-    radio.setCRCLength(RF24_CRC_16);
-    radio.setAutoAck(true);
-    radio.setRetries(15, 15);
-    radio.setPALevel(RF24_PA_LOW);
-    radio.setPayloadSize(sizeof(ControlPacket));
-    radio.openWritingPipe(ADDRESS);
-    radio.stopListening();
 
     lastRawButtons = readButtonsRaw();
     debouncedButtons = lastRawButtons;
     lastButtonState = debouncedButtons;
     lastSentJoyX = analogRead(PIN_JOY_X);
-
-    Serial.println(F("[TX] Radio pronto. Mova o Joystick X para estercar o Servo!"));
+    lastSentJoyY = analogRead(PIN_JOY_Y);
 }
 
 void loop() {
@@ -124,12 +144,13 @@ void loop() {
     uint32_t now = millis();
 
     bool buttonsChanged = (currentButtons != lastButtonState);
-    bool joyMoved = (abs((int)currentJoyX - (int)lastSentJoyX) > 12);
-    
-    // Intervalo de envio:
-    // Se estiver acelerando ou movendo a direção: 30ms (~33 pacotes/segundo) para máxima fluidez
-    // Se estiver parado: 150ms apenas para manter o link vivo
-    bool isMoving = (currentButtons != 0) || (abs((int)currentJoyX - 512) > 40);
+    bool joyMoved = (abs((int)currentJoyX - (int)lastSentJoyX) > 12) ||
+                    (abs((int)currentJoyY - (int)lastSentJoyY) > 12);
+
+    // 30 ms em movimento para resposta fluida; 150 ms em repouso como heartbeat do link.
+    bool isMoving = (currentButtons != 0) ||
+                    (abs((int)currentJoyX - 512) > 40) ||
+                    (abs((int)currentJoyY - 512) > 40);
     uint32_t sendInterval = isMoving ? 30 : 150;
     bool sendDue = (now - lastSendTime >= sendInterval);
 
@@ -145,9 +166,15 @@ void loop() {
         packet.joyX = currentJoyX;
         packet.joyY = currentJoyY;
 
-        radio.write(&packet, sizeof(packet));
+        bool ackOk = false;
+        if (radioReady) {
+            ackOk = radio.write(&packet, sizeof(packet));
+        }
+
+        emitTelemetry(packet, ackOk);
         lastSendTime = now;
         lastSentJoyX = currentJoyX;
+        lastSentJoyY = currentJoyY;
     }
 
     delay(5);
